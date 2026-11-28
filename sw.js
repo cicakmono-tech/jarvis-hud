@@ -1,5 +1,5 @@
 /* J.A.R.V.I.S. Mark II Stark HUD — Offline App Shell Service Worker */
-const CACHE_NAME = 'jarvis-hud-v2';
+const CACHE_NAME = 'jarvis-hud-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',

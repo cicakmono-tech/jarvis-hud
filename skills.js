@@ -15,8 +15,9 @@
     weather: true,
     financeMath: true,
     androidActions: true,
-    webIntel: true,
+    wikiIntel: true,
     vision: true,
+    googleSearch: false, // Paid Tier only on Gemini 3 text models (Free Tier limit = 0 -> HTTP 429)
   };
 
   const SKILL_CATALOG = [
@@ -46,14 +47,19 @@
       desc: 'Kartu peluncur instan untuk Google Maps, WhatsApp, YouTube, dan Clipboard.',
     },
     {
-      id: 'webIntel',
-      name: 'LIVE WEB & WIKI INTEL',
-      desc: 'Pencarian Google Search Grounding (Gemini 3) + ringkasan live Wikipedia.',
+      id: 'wikiIntel',
+      name: 'WIKIPEDIA INTEL (GRATIS)',
+      desc: 'Ringkasan ensiklopedia live dari Wikipedia Bahasa Indonesia & Inggris.',
     },
     {
       id: 'vision',
       name: 'OPTICAL VISION (CAMERA)',
       desc: 'Foto dokumen, error layar, atau objek lewat kamera Android untuk dianalisis.',
+    },
+    {
+      id: 'googleSearch',
+      name: 'GOOGLE SEARCH (PAID TIER)',
+      desc: 'Grounding pencarian Google live. Matikan pada Gemini 3 Free Tier agar tidak kena HTTP 429.',
     },
   ];
 
@@ -570,7 +576,7 @@
       );
     }
 
-    if (enabledSkills.webIntel) {
+    if (enabledSkills.wikiIntel) {
       declarations.push({
         name: 'lookup_wikipedia',
         description: 'Cari ringkasan faktual ensiklopedia dari Wikipedia (Bahasa Indonesia atau Inggris) secara langsung.',
@@ -585,7 +591,7 @@
     }
 
     const tools = [];
-    if (enabledSkills.webIntel) {
+    if (enabledSkills.googleSearch) {
       tools.push({ googleSearch: {} });
     }
     if (declarations.length) {
@@ -753,7 +759,8 @@
   }
 
   /* -------------------- Demo-Mode Smart Local Skill Router (Works Even Without API Key!) -------------------- */
-  async function tryDemoSkill(text, config) {
+  async function tryDemoSkill(rawText, config) {
+    const text = String(rawText || '').replace(/^(?:hey\s+|hai\s+)?(?:jarvis|servis|jarpis|jafis)[,\s]+/i, '').trim();
     const low = text.toLowerCase();
     const addr = config.address || 'Sir';
     const isId = (config.lang || 'id-ID').startsWith('id');
@@ -804,9 +811,11 @@
     }
 
     // Weather
-    const wxMatch = text.match(/(?:cuaca|weather)(?:\s+(?:di|in|at|kota))?\s+([a-zA-Z\s]{2,30})/i);
-    if ((wxMatch || /\b(cuaca hari ini|cek cuaca|weather today)\b/i.test(low)) && enabledSkills.weather) {
-      const loc = wxMatch ? wxMatch[1].replace(/\b(hari ini|sekarang|besok|today|now)\b/gi, '').trim() : 'current';
+    const wxCityMatch = text.match(/(?:cuaca|weather)\s+(?:di|in|at|kota)\s+([a-zA-Z\s]{2,30})/i);
+    if ((wxCityMatch || /\b(cuaca|weather)\b/i.test(low)) && enabledSkills.weather) {
+      const loc = wxCityMatch
+        ? wxCityMatch[1].replace(/\b(hari ini|sekarang|besok|gimana|bagaimana|today|now)\b/gi, '').trim()
+        : 'current';
       const out = await executeTool('get_weather', { location: loc || 'current' }, config);
       if (out.result.ok) {
         const w = out.result;

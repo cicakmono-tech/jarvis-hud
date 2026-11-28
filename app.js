@@ -256,17 +256,17 @@
   function getShortModel() {
     return getActiveModel()
       .replace(/^gemini-/, '')
-      .replace(/-flash-lite$/, '-LITE')
-      .replace(/-flash$/, '-FLSH')
+      .replace(/-flash-lite$/, 'L')
+      .replace(/-flash$/, 'F')
       .toUpperCase()
-      .slice(0, 10);
+      .slice(0, 7);
   }
 
   function setState(nextState, captionText) {
     appState = nextState;
     el.body.dataset.state = nextState;
     const labels = {
-      idle: { core: 'TAP TO SPEAK', tele: 'SYS NOMINAL // STANDBY' },
+      idle: { core: 'TAP TO SPEAK', tele: 'MK.II // SYS NOMINAL' },
       listening: { core: 'LISTENING', tele: `AUDIO IN // ${config.lang}` },
       thinking: { core: 'PROCESSING', tele: `UPLINK // ${getShortModel()}` },
       speaking: { core: 'TAP TO STOP', tele: 'VOICE SYNTH // ACTIVE' },
@@ -287,7 +287,7 @@
     el.modelBadge.textContent = getShortModel();
 
     const enabledMap = Skills.getEnabled();
-    const activeCount = Object.values(enabledMap).filter(Boolean).length;
+    const activeCount = Skills.catalog.filter((sk) => Boolean(enabledMap[sk.id])).length;
     el.skillsCountBadge.textContent = String(activeCount);
     el.cameraBtn.classList.toggle('hidden', !enabledMap.vision);
 
@@ -710,6 +710,7 @@
       modeDirective,
       `OPTIMASI SUARA: Jawaban akan dibacakan lewat speaker Android. Berikan jawaban padat 2-4 kalimat tanpa emoji atau markdown berlebihan kecuali diminta detail/kode.`,
       `ATURAN SKILL: Gunakan tool/function yang tersedia secara proaktif bila permintaan menyangkut cuaca, kurs, hitungan, timer, tugas, memori permanen, Wikipedia, atau peluncur aplikasi Android (Maps/WhatsApp/YouTube). Jangan mengarang data live — panggil tool-nya.`,
+      `BATASAN ANDROID PWA: Karena berjalan aman di dalam browser/PWA, kamu TIDAK bisa membaca notifikasi sistem Android, SMS, atau inbox aplikasi lain (WhatsApp/IG/Email). Bila pengguna meminta cek notifikasi, jelaskan batasan keamanan Android tersebut secara singkat dan tawarkan memeriksa daftar tugas atau timer di Vault sebagai gantinya.`,
       `TELEMETRI PERANGKAT: Waktu: ${nowStr}. Baterai: ${batStr}. Jaringan: ${navigator.onLine ? 'Online' : 'Offline'}.`,
       vaultSummary,
     ].filter(Boolean).join('\n\n');
@@ -867,9 +868,14 @@
       }
     }
 
-    const activeModel = getActiveModel();
+    const primaryModel = getActiveModel();
+    const fallbackChain = [primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash']
+      .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+    let modelIdx = 0;
+    let currentModel = fallbackChain[0];
+
     let tools = Skills.getGeminiTools();
-    let allowThinkingConfig = /^gemini-3\.[678]-flash$/i.test(activeModel);
+    let allowThinkingConfig = /^gemini-3\.[678]-flash$/i.test(currentModel);
     const toolTrace = [];
     const collectedActions = [];
     let collectedCitations = [];
@@ -888,21 +894,34 @@
 
       let data;
       try {
-        data = await rawGeminiFetch(apiKey, activeModel, payload);
+        data = await rawGeminiFetch(apiKey, currentModel, payload);
       } catch (err) {
-        // Graceful fallback 1: if model rejects combined googleSearch + functionDeclarations, drop googleSearch and retry
-        if (err.status === 400 && tools.some((t) => t.googleSearch) && tools.some((t) => t.functionDeclarations)) {
+        // Fallback 1: Google Search Grounding is Paid-Only on Gemini 3 (throws 429 limit:0 or 400) -> strip it and retry!
+        if ((err.status === 400 || err.status === 429) && tools.some((t) => t.googleSearch)) {
           tools = tools.filter((t) => !t.googleSearch);
           step--;
           continue;
         }
-        // Graceful fallback 2: if custom/other model rejects thinkingConfig, retry without it
+        // Fallback 2: If custom/model rejects thinkingConfig -> retry without it
         if (err.status === 400 && allowThinkingConfig) {
           allowThinkingConfig = false;
           step--;
           continue;
         }
+        // Fallback 3: Automatic Free-Tier model failover on HTTP 429 or 404 (only on step 0 before tool state binds)
+        if ((err.status === 429 || err.status === 404) && step === 0 && modelIdx < fallbackChain.length - 1) {
+          modelIdx++;
+          currentModel = fallbackChain[modelIdx];
+          allowThinkingConfig = /^gemini-3\.[678]-flash$/i.test(currentModel);
+          setState('thinking', `Failover otomatis ke ${currentModel}...`);
+          step--;
+          continue;
+        }
         throw err;
+      }
+
+      if (currentModel !== primaryModel && !toolTrace.includes(`failover:${currentModel}`)) {
+        toolTrace.push(`failover:${currentModel}`);
       }
 
       const candidate = data?.candidates?.[0];
@@ -931,7 +950,6 @@
             const exec = await Skills.executeTool(fc.name, fc.args || {}, config);
             if (exec.actions && exec.actions.length) collectedActions.push(...exec.actions);
             const fnResp = { name: fc.name, response: exec.result };
-            // CRITICAL for Gemini 3: echo exact functionCall id back in functionResponse
             if (fc.id) fnResp.id = fc.id;
             return { functionResponse: fnResp };
           })
@@ -1013,12 +1031,35 @@
         }
       });
     } catch (err) {
+      // Remove unanswered user turn from history so failed attempts never corrupt subsequent requests
+      if (history.length && history[history.length - 1].role === 'user') {
+        history.pop();
+        saveHistory();
+      }
+
+      // Smart Local Skill Fallback: even if Gemini hits 429/offline, local skills (weather, FX, timer, math, tasks, maps) still work!
+      if (!imgSnap) {
+        const localFallback = await Skills.tryDemoSkill(text, config);
+        if (localFallback) {
+          playChime('skill');
+          const rTs = Date.now();
+          appendLogEntry('model', localFallback.reply, {
+            ts: rTs,
+            toolTrace: [...(localFallback.toolTrace || []), 'local_fallback'],
+            actions: localFallback.actions,
+          });
+          speakText(localFallback.reply);
+          return;
+        }
+      }
+
       playChime('alert');
-      let friendly = err.message;
+      const shortRaw = String(err.message || '').slice(0, 140);
+      let friendly = shortRaw;
       if (err.status === 401 || err.status === 403) {
         friendly = `API Key tidak valid atau ditolak (HTTP ${err.status}), ${config.address}. Periksa kembali key di Pengaturan.`;
       } else if (err.status === 429) {
-        friendly = `Kuota free-tier mencapai batas sementara (HTTP 429), ${config.address}. Tunggu sebentar atau pakai gemini-3.5-flash-lite.`;
+        friendly = `Seluruh model free-tier mencapai batas sementara (HTTP 429), ${config.address}. Tunggu 30-60 detik lalu coba lagi. Detail: ${shortRaw}`;
       } else if (err.status === 404) {
         friendly = `Model "${getActiveModel()}" tidak ditemukan (HTTP 404). Pilih gemini-3.5-flash-lite atau gemini-3.8-flash di Pengaturan.`;
       }

@@ -21,17 +21,14 @@
       <div class="brand-cluster">
         <span class="status-dot" id="statusDot" aria-hidden="true"></span>
         <div class="brand-text">
-          <h1 class="brand-title">J.A.R.V.I.S. <span class="mk-tag">MK.II</span></h1>
-          <p class="brand-sub" id="telemetryLine">SYS NOMINAL // STANDBY</p>
+          <h1 class="brand-title">J.A.R.V.I.S.</h1>
+          <p class="brand-sub" id="telemetryLine">MK.II // SYS NOMINAL</p>
         </div>
       </div>
 
       <div class="header-actions">
         <button type="button" class="chip-btn" id="vaultBtn" aria-label="Buka Skill Matrix dan Vault" title="Skills &amp; Vault">
           SKILLS <span class="badge-count" id="skillsCountBadge">7</span>
-        </button>
-        <button type="button" class="chip-btn" id="modeBtn" aria-label="Ganti mode operasi" title="Ganti Mode">
-          <span id="modeLabel">WORKSHOP</span>
         </button>
         <button type="button" class="chip-btn" id="langBtn" aria-label="Ganti bahasa suara" title="Bahasa">
           <span id="langLabel">ID</span>
@@ -48,7 +45,7 @@
     <!-- Status Strip -->
     <div class="telemetry-strip" aria-label="Telemetri perangkat">
       <span class="telemetry-item">LINK <strong id="linkBadge">DEMO</strong></span>
-      <span class="telemetry-item">MODEL <strong id="modelBadge">3.5-LITE</strong></span>
+      <span class="telemetry-item">MDL <strong id="modelBadge">3.5L</strong></span>
       <span class="telemetry-item">PWR <strong id="batteryBadge">--%</strong></span>
       <span class="telemetry-item">CLK <strong id="clockBadge">--:--</strong></span>
     </div>
@@ -87,20 +84,24 @@
 
         <!-- Quick Tactical Controls -->
         <div class="tactical-bar">
+          <button type="button" class="toggle-chip active" id="modeBtn" aria-label="Ganti mode operasi">
+            <span class="toggle-indicator"></span>
+            <span id="modeLabel">WORKSHOP</span>
+          </button>
           <button type="button" class="toggle-chip" id="autoLoopBtn" aria-pressed="false">
             <span class="toggle-indicator"></span>
-            HANDS-FREE
+            LOOP
           </button>
           <button type="button" class="toggle-chip active" id="ttsToggleBtn" aria-pressed="true">
             <span class="toggle-indicator"></span>
-            VOICE OUT
+            VOICE
           </button>
           <button type="button" class="toggle-chip active" id="sfxToggleBtn" aria-pressed="true">
             <span class="toggle-indicator"></span>
-            HUD SFX
+            SFX
           </button>
           <button type="button" class="toggle-chip hidden" id="installPwaBtn">
-            INSTALL APP
+            INSTALL
           </button>
         </div>
       </section>
@@ -108,9 +109,9 @@
       <!-- Conversation Telemetry Log -->
       <section class="log-panel" aria-label="Log percakapan">
         <div class="log-header">
-          <span class="log-title">COMMS LOG // MARK II</span>
+          <span class="log-title">COMMS LOG</span>
           <div class="log-actions">
-            <button type="button" class="text-btn" id="briefQuickBtn">MISSION BRIEF</button>
+            <button type="button" class="text-btn" id="briefQuickBtn">BRIEF</button>
             <button type="button" class="text-btn" id="clearLogBtn">CLEAR</button>
           </div>
         </div>
