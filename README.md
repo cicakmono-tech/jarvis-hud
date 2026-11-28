@@ -1,32 +1,20 @@
-# J.A.R.V.I.S. // Stark Voice HUD (Android PWA)
+# J.A.R.V.I.S. Mark II // Stark Voice HUD (Android PWA)
 
-Aplikasi web progresif (PWA) bergaya Stark Industries HUD untuk mengakses asisten suara **J.A.R.V.I.S.** langsung dari **Chrome Android** — mendukung input suara dua arah, suara TTS bawaan Android, mode *Hands-Free Loop*, telemetri baterai/jam langsung, serta integrasi gratis **Gemini API Free Tier**.
+Aplikasi web progresif (PWA) bergaya Stark Industries HUD untuk mengakses asisten suara **J.A.R.V.I.S. Mark II** langsung dari **Chrome Android** — dilengkapi **7 Modul Skill Otonom**, **Kamera Optical Vision**, **Gemini 3 Function Calling**, dan **Google Search Grounding**.
 
-## Fitur Utama
+## 7 Modul Skill Aktif (Mark II)
 
-- **Voice Core Dua Arah**: Ketuk inti Arc Reactor untuk berbicara (Bahasa Indonesia `id-ID` atau Inggris UK `en-GB`), dengan pemecahan kalimat otomatis agar TTS Chrome Android tidak terpotong.
-- **Hands-Free Loop + Tap-to-Interrupt**: Aktifkan `HANDS-FREE LOOP` agar mikrofon otomatis mendengarkan lagi setelah J.A.R.V.I.S. selesai berbicara, atau ketuk inti kapan saja untuk menyela.
-- **3 Mode Operasi**: `WORKSHOP` (Cyan), `BRIEF` (Amber), dan `RED ALERT` (Crimson, nol humor untuk triase cepat). Bisa diganti lewat tombol atau perintah suara (`"Red Alert"`, `"Mode Workshop"`).
-- **Zero Server Cost & Privasi Key**: Tanpa backend wajib — Gemini API Key Anda disimpan lokal hanya di `localStorage` perangkat Android Anda, tidak pernah di-hardcode di kode sumber.
-- **Mode Demo Langsung**: Bisa dicoba langsung tanpa API key terlebih dahulu (termasuk cek waktu & baterai perangkat).
+1. **Long-Term Memory** — Menyimpan fakta, preferensi, dan proyek Anda secara permanen di HP (`"Ingat saya developer dan suka kopi hitam"`).
+2. **Tasks & Live Timers** — Daftar tugas suara + *countdown timer* live di HUD lengkap dengan alarm audio & getar Android (`"Pasang timer 5 menit"`, `"Tambah tugas kirim laporan"`).
+3. **Weather & GPS Telemetry** — Cek cuaca real-time kota mana saja atau lokasi GPS HP via Open-Meteo gratis (`"Cuaca Bandung hari ini"`).
+4. **Live FX & Calculator** — Konversi kurs mata uang live (Frankfurter API gratis) + kalkulator presisi bebas `eval()` (`"150 USD ke IDR"`, `"Hitung (250000 * 1.11) / 3"`).
+5. **Android Quick Launch** — Kartu peluncur 1-ketuk untuk Google Maps navigasi, draf WhatsApp, YouTube, Spotify, dan salin ke Clipboard.
+6. **Live Web & Wiki Intel** — Google Search Grounding (dengan tautan sumber) + ringkasan live Wikipedia.
+7. **Optical Vision (Kamera Android)** — Foto dokumen, error kode di monitor, atau objek lewat tombol kamera untuk langsung dianalisis oleh Gemini multimodal.
 
-## Cara Instalasi di Android (3 Langkah)
+## Cara Aktivasi di Android
 
-### 1. Ambil Gemini API Key Gratis (Tanpa Kartu Kredit)
-1. Buka [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-2. Klik **Create API key** lalu salin key (`AIzaSy...`).
-3. Rekomendasi model gratis tercepat: `gemini-3.5-flash-lite` atau `gemini-3.8-flash`.
-
-### 2. Deploy ke Hosting HTTPS Gratis
-Chrome Android mewajibkan HTTPS untuk izin mikrofon dan instalasi PWA.
-- **GitHub Pages**: Push folder ini ke repositori GitHub, lalu aktifkan **Settings → Pages → Source: GitHub Actions**.
-- **Cloudflare Pages / Netlify / Vercel**: Drag-and-drop folder ini untuk URL HTTPS instan.
-
-### 3. Install ke Home Screen Android
-1. Buka URL HTTPS aplikasi di **Google Chrome Android**.
-2. Ketuk tombol **`INSTALL APP`** di HUD (atau menu titik tiga Chrome → **Add to Home screen / Install app**).
-3. Buka ikon **J.A.R.V.I.S.** dari Home Screen, masuk ke ikon **Pengaturan** (pojok kanan atas), tempel Gemini API Key Anda, tekan **TEST API**, lalu **SIMPAN**.
-
-## Catatan Keamanan
-- Jangan pernah membagikan atau menaruh Gemini API Key Anda di repositori publik.
-- Pada Gemini API Free Tier, Google dapat memakai prompt untuk peningkatan produk; hindari mengirim kata sandi atau data rahasia sensitif.
+1. Buka URL live di **Google Chrome Android** lalu ketuk **`INSTALL APP`** (atau menu titik tiga → **Install app**).
+2. Ambil **Gemini API Key gratis** (tanpa kartu kredit) di [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
+3. Buka ikon **Pengaturan** di pojok kanan atas → tempel API Key → **`TEST API`** → **`SIMPAN`**.
+4. Ketuk **`SKILLS`** di header kapan saja untuk mengaktifkan/mematikan modul skill, melihat daftar tugas, atau mengedit memori permanen J.A.R.V.I.S.

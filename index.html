@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05090E" />
-  <meta name="description" content="J.A.R.V.I.S. — Stark Industries Voice HUD Progressive Web App untuk Android dengan Gemini API dan Web Speech." />
+  <meta name="description" content="J.A.R.V.I.S. Mark II — Stark Industries Voice HUD PWA untuk Android dengan 8 Skill Otonom, Kamera Vision, dan Gemini API." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>J.A.R.V.I.S. // Stark Voice HUD</title>
+  <title>J.A.R.V.I.S. // Stark Voice HUD Mk.II</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -21,12 +21,15 @@
       <div class="brand-cluster">
         <span class="status-dot" id="statusDot" aria-hidden="true"></span>
         <div class="brand-text">
-          <h1 class="brand-title">J.A.R.V.I.S.</h1>
+          <h1 class="brand-title">J.A.R.V.I.S. <span class="mk-tag">MK.II</span></h1>
           <p class="brand-sub" id="telemetryLine">SYS NOMINAL // STANDBY</p>
         </div>
       </div>
 
       <div class="header-actions">
+        <button type="button" class="chip-btn" id="vaultBtn" aria-label="Buka Skill Matrix dan Vault" title="Skills &amp; Vault">
+          SKILLS <span class="badge-count" id="skillsCountBadge">7</span>
+        </button>
         <button type="button" class="chip-btn" id="modeBtn" aria-label="Ganti mode operasi" title="Ganti Mode">
           <span id="modeLabel">WORKSHOP</span>
         </button>
@@ -42,7 +45,7 @@
       </div>
     </header>
 
-    <!-- Status Strip (Battery, Model, API Link) -->
+    <!-- Status Strip -->
     <div class="telemetry-strip" aria-label="Telemetri perangkat">
       <span class="telemetry-item">LINK <strong id="linkBadge">DEMO</strong></span>
       <span class="telemetry-item">MODEL <strong id="modelBadge">3.5-LITE</strong></span>
@@ -50,30 +53,26 @@
       <span class="telemetry-item">CLK <strong id="clockBadge">--:--</strong></span>
     </div>
 
+    <!-- Live Countdown Timers Strip (Visible Only When Timers Active) -->
+    <div class="timers-strip hidden" id="timersStrip" aria-label="Timer aktif"></div>
+
     <!-- Main Split: Focal Arc Reactor Voice Core + Telemetry Transcript -->
     <main class="hud-main">
-      <!-- Focal Radial Instrument -->
       <section class="core-stage" aria-label="Kontrol suara utama">
         <button type="button" class="arc-button" id="voiceCoreBtn" aria-label="Ketuk untuk berbicara dengan J.A.R.V.I.S.">
           <svg class="arc-svg" viewBox="0 0 240 240" aria-hidden="true">
-            <!-- Outer hairline tick ring -->
             <circle class="ring-outer" cx="120" cy="120" r="108" />
-            <!-- Segmented telemetry arc -->
             <circle class="ring-segmented" cx="120" cy="120" r="94" />
-            <!-- Secondary counter arc -->
             <circle class="ring-inner-arc" cx="120" cy="120" r="76" />
-            <!-- Core housing -->
             <circle class="ring-core-housing" cx="120" cy="120" r="54" />
-            <!-- Reactive pulse ring -->
             <circle class="ring-pulse" cx="120" cy="120" r="46" />
-            <!-- Cardinal reticle ticks -->
             <line class="reticle" x1="120" y1="4" x2="120" y2="16" />
             <line class="reticle" x1="120" y1="224" x2="120" y2="236" />
             <line class="reticle" x1="4" y1="120" x2="16" y2="120" />
             <line class="reticle" x1="224" y1="120" x2="236" y2="120" />
           </svg>
           <div class="core-center">
-            <svg class="mic-icon" id="micIcon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="mic-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
               <line x1="12" y1="19" x2="12" y2="22"></line>
@@ -83,14 +82,14 @@
         </button>
 
         <div class="live-caption" id="liveCaption" aria-live="polite">
-          Ketuk inti di atas untuk memberi perintah suara, Sir.
+          Ketuk inti suara atau gunakan Optical Scan untuk memindai objek, Sir.
         </div>
 
         <!-- Quick Tactical Controls -->
         <div class="tactical-bar">
           <button type="button" class="toggle-chip" id="autoLoopBtn" aria-pressed="false">
             <span class="toggle-indicator"></span>
-            HANDS-FREE LOOP
+            HANDS-FREE
           </button>
           <button type="button" class="toggle-chip active" id="ttsToggleBtn" aria-pressed="true">
             <span class="toggle-indicator"></span>
@@ -109,7 +108,7 @@
       <!-- Conversation Telemetry Log -->
       <section class="log-panel" aria-label="Log percakapan">
         <div class="log-header">
-          <span class="log-title">COMMS LOG</span>
+          <span class="log-title">COMMS LOG // MARK II</span>
           <div class="log-actions">
             <button type="button" class="text-btn" id="briefQuickBtn">MISSION BRIEF</button>
             <button type="button" class="text-btn" id="clearLogBtn">CLEAR</button>
@@ -119,14 +118,31 @@
       </section>
     </main>
 
-    <!-- Bottom Text Input Fallback Dock -->
+    <!-- Pending Optical Vision Image Preview -->
+    <div class="vision-preview hidden" id="visionPreviewBar">
+      <img id="visionThumb" class="vision-thumb" alt="Pratinjau Optical Scan" />
+      <div class="vision-meta">
+        <span class="vision-label">OPTICAL SCAN READY</span>
+        <span class="vision-sub" id="visionInfo">Ketuk inti suara atau ketik pertanyaan tentang gambar ini.</span>
+      </div>
+      <button type="button" class="chip-btn" id="clearVisionBtn" aria-label="Hapus gambar">BATAL</button>
+    </div>
+
+    <!-- Bottom Dock: Optical Camera Scan + Text Command Input -->
     <footer class="hud-dock">
       <form class="command-form" id="commandForm" autocomplete="off">
+        <input type="file" id="cameraInput" class="hidden" accept="image/*" capture="environment" />
+        <button type="button" class="cam-btn" id="cameraBtn" aria-label="Optical Scan kamera" title="Optical Vision Scan">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </button>
         <input
           type="text"
           id="commandInput"
           class="command-input"
-          placeholder="Atau ketik perintah untuk J.A.R.V.I.S...."
+          placeholder="Perintah suara/teks: cuaca, kurs, timer, tugas, maps..."
           aria-label="Ketik perintah untuk J.A.R.V.I.S."
         />
         <button type="submit" class="send-btn" id="sendBtn" aria-label="Kirim perintah">
@@ -134,6 +150,53 @@
         </button>
       </form>
     </footer>
+  </div>
+
+  <!-- Vault & Skill Matrix Sheet -->
+  <div class="sheet-backdrop hidden" id="vaultBackdrop" role="dialog" aria-modal="true" aria-labelledby="vaultTitle">
+    <div class="sheet-panel">
+      <div class="sheet-header">
+        <div>
+          <h2 id="vaultTitle" class="sheet-title">SKILL MATRIX &amp; VAULT</h2>
+          <p class="sheet-sub">Aktifkan modul, kelola tugas, dan memori permanen.</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeVaultBtn" aria-label="Tutup Vault">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="tab-strip" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="skills" role="tab" aria-selected="true">SKILLS</button>
+        <button type="button" class="tab-btn" data-tab="tasks" role="tab" aria-selected="false">TASKS</button>
+        <button type="button" class="tab-btn" data-tab="memory" role="tab" aria-selected="false">MEMORY</button>
+      </div>
+
+      <div class="sheet-body" id="vaultBody">
+        <!-- Skills Tab -->
+        <div class="tab-pane" id="tabSkills"></div>
+
+        <!-- Tasks Tab -->
+        <div class="tab-pane hidden" id="tabTasks">
+          <form class="inline-add-form" id="manualTaskForm">
+            <input type="text" id="manualTaskInput" class="hud-input" placeholder="Tambah tugas cepat..." />
+            <button type="submit" class="primary-btn">ADD</button>
+          </form>
+          <div id="tasksList" class="vault-list"></div>
+        </div>
+
+        <!-- Memory Tab -->
+        <div class="tab-pane hidden" id="tabMemory">
+          <form class="inline-add-form" id="manualMemoryForm">
+            <input type="text" id="manualMemoryInput" class="hud-input" placeholder="Simpan fakta permanen untuk J.A.R.V.I.S...." />
+            <button type="submit" class="primary-btn">SAVE</button>
+          </form>
+          <div id="memoryList" class="vault-list"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Settings Modal / Bottom Sheet -->
@@ -153,7 +216,6 @@
       </div>
 
       <div class="sheet-body">
-        <!-- API Key Section -->
         <div class="field-group">
           <label class="field-label" for="apiKeyInput">GEMINI API KEY (GRATIS VIA AI STUDIO)</label>
           <div class="input-row">
@@ -174,7 +236,6 @@
           </p>
         </div>
 
-        <!-- Model Selection -->
         <div class="field-grid">
           <div class="field-group">
             <label class="field-label" for="modelSelect">GEMINI MODEL</label>
@@ -198,7 +259,6 @@
           <input type="text" id="customModelInput" class="hud-input" placeholder="mis. gemini-3.8-flash" />
         </div>
 
-        <!-- Voice Selection -->
         <div class="field-group">
           <label class="field-label" for="voiceSelect">ANDROID TTS VOICE</label>
           <select id="voiceSelect" class="hud-select">
@@ -217,7 +277,6 @@
           </div>
         </div>
 
-        <!-- Connection Test Feedback -->
         <div class="diag-box hidden" id="diagResult" role="status"></div>
       </div>
 
@@ -229,6 +288,7 @@
     </div>
   </div>
 
+  <script src="./skills.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
