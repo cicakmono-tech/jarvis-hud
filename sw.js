@@ -1,22 +1,16 @@
-/* J.A.R.V.I.S. Mark II Stark HUD — Offline App Shell Service Worker */
-const CACHE_NAME = 'jarvis-hud-v3';
+/* J.A.R.V.I.S. Mark III Stark HUD — Offline App Shell Service Worker */
+const CACHE_NAME = 'jarvis-hud-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './native-bridge.js',
   './skills.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-];
-
-const EXTERNAL_API_HOSTS = [
-  'googleapis.com',
-  'open-meteo.com',
-  'frankfurter.dev',
-  'wikipedia.org',
 ];
 
 self.addEventListener('install', (event) => {
@@ -35,14 +29,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || EXTERNAL_API_HOSTS.some((h) => url.hostname.includes(h))) {
+  // Never intercept cross-origin API/webhook/Smart Home traffic or non-GET calls
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response && response.ok && url.origin === self.location.origin) {
+        if (response && response.ok) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }

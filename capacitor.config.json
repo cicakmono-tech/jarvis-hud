@@ -1,0 +1,17 @@
+{
+  "appId": "com.cicakmono.jarvishud",
+  "appName": "J.A.R.V.I.S. HUD",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#05090E",
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#38BDF8"
+    }
+  }
+}

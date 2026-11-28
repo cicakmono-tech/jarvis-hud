@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05090E" />
-  <meta name="description" content="J.A.R.V.I.S. Mark II — Stark Industries Voice HUD PWA untuk Android dengan 8 Skill Otonom, Kamera Vision, dan Gemini API." />
+  <meta name="description" content="J.A.R.V.I.S. Mark III — Stark Industries Voice HUD Android APK & PWA dengan 9 Skill Otonom, Native Android STT/TTS/Intent, Rutinitas, Kalkulator Bersambung, dan Gemini API." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>J.A.R.V.I.S. // Stark Voice HUD Mk.II</title>
+  <title>J.A.R.V.I.S. // Stark Voice HUD Mk.III</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -22,13 +22,13 @@
         <span class="status-dot" id="statusDot" aria-hidden="true"></span>
         <div class="brand-text">
           <h1 class="brand-title">J.A.R.V.I.S.</h1>
-          <p class="brand-sub" id="telemetryLine">MK.II // SYS NOMINAL</p>
+          <p class="brand-sub" id="telemetryLine">MK.III // SYS NOMINAL</p>
         </div>
       </div>
 
       <div class="header-actions">
         <button type="button" class="chip-btn" id="vaultBtn" aria-label="Buka Skill Matrix dan Vault" title="Skills &amp; Vault">
-          SKILLS <span class="badge-count" id="skillsCountBadge">7</span>
+          SKILLS <span class="badge-count" id="skillsCountBadge">9</span>
         </button>
         <button type="button" class="chip-btn" id="langBtn" aria-label="Ganti bahasa suara" title="Bahasa">
           <span id="langLabel">ID</span>
@@ -79,7 +79,7 @@
         </button>
 
         <div class="live-caption" id="liveCaption" aria-live="polite">
-          Ketuk inti suara atau gunakan Optical Scan untuk memindai objek, Sir.
+          Ketuk inti suara untuk perintah, rutinitas, kalkulator, atau Optical Scan, Sir.
         </div>
 
         <!-- Quick Tactical Controls -->
@@ -143,7 +143,7 @@
           type="text"
           id="commandInput"
           class="command-input"
-          placeholder="Perintah suara/teks: cuaca, kurs, timer, tugas, maps..."
+          placeholder="Perintah: mode kerja, alarm, diskon, split bill, youtube, maps..."
           aria-label="Ketik perintah untuk J.A.R.V.I.S."
         />
         <button type="submit" class="send-btn" id="sendBtn" aria-label="Kirim perintah">
@@ -159,7 +159,7 @@
       <div class="sheet-header">
         <div>
           <h2 id="vaultTitle" class="sheet-title">SKILL MATRIX &amp; VAULT</h2>
-          <p class="sheet-sub">Aktifkan modul, kelola tugas, dan memori permanen.</p>
+          <p class="sheet-sub">Aktifkan modul, jalankan protokol, kelola tugas, catatan &amp; memori.</p>
         </div>
         <button type="button" class="icon-btn" id="closeVaultBtn" aria-label="Tutup Vault">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -171,13 +171,17 @@
 
       <div class="tab-strip" role="tablist">
         <button type="button" class="tab-btn active" data-tab="skills" role="tab" aria-selected="true">SKILLS</button>
+        <button type="button" class="tab-btn" data-tab="routines" role="tab" aria-selected="false">ROUTINES</button>
         <button type="button" class="tab-btn" data-tab="tasks" role="tab" aria-selected="false">TASKS</button>
-        <button type="button" class="tab-btn" data-tab="memory" role="tab" aria-selected="false">MEMORY</button>
+        <button type="button" class="tab-btn" data-tab="memory" role="tab" aria-selected="false">VAULT</button>
       </div>
 
       <div class="sheet-body" id="vaultBody">
         <!-- Skills Tab -->
         <div class="tab-pane" id="tabSkills"></div>
+
+        <!-- Routines Tab -->
+        <div class="tab-pane hidden" id="tabRoutines"></div>
 
         <!-- Tasks Tab -->
         <div class="tab-pane hidden" id="tabTasks">
@@ -188,13 +192,21 @@
           <div id="tasksList" class="vault-list"></div>
         </div>
 
-        <!-- Memory Tab -->
+        <!-- Memory & Notes Tab -->
         <div class="tab-pane hidden" id="tabMemory">
+          <div class="vault-section-title">MEMORI PERMANEN</div>
           <form class="inline-add-form" id="manualMemoryForm">
             <input type="text" id="manualMemoryInput" class="hud-input" placeholder="Simpan fakta permanen untuk J.A.R.V.I.S...." />
             <button type="submit" class="primary-btn">SAVE</button>
           </form>
           <div id="memoryList" class="vault-list"></div>
+
+          <div class="vault-section-title">CATATAN SUARA (NOTES)</div>
+          <form class="inline-add-form" id="manualNoteForm">
+            <input type="text" id="manualNoteInput" class="hud-input" placeholder="Tambah catatan cepat..." />
+            <button type="submit" class="primary-btn">NOTE</button>
+          </form>
+          <div id="notesList" class="vault-list"></div>
         </div>
       </div>
     </div>
@@ -278,6 +290,35 @@
           </div>
         </div>
 
+        <!-- Optional Automation & Smart Home Endpoints -->
+        <details class="integration-group">
+          <summary class="integration-summary">AUTOMATION, WEBHOOK &amp; SMART HOME (OPSIONAL)</summary>
+          <div class="integration-fields">
+            <div class="field-group">
+              <label class="field-label" for="haUrlInput">HOME ASSISTANT BASE URL</label>
+              <input type="url" id="haUrlInput" class="hud-input" placeholder="http://192.168.1.10:8123" autocomplete="off" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="haTokenInput">HOME ASSISTANT LONG-LIVED TOKEN</label>
+              <input type="password" id="haTokenInput" class="hud-input" placeholder="eyJhbGci..." autocomplete="off" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="n8nUrlInput">N8N / CUSTOM WEBHOOK URL</label>
+              <input type="url" id="n8nUrlInput" class="hud-input" placeholder="https://n8n.domain.com/webhook/jarvis" autocomplete="off" />
+            </div>
+            <div class="field-grid">
+              <div class="field-group">
+                <label class="field-label" for="macrodroidIdInput">MACRODROID DEVICE ID</label>
+                <input type="text" id="macrodroidIdInput" class="hud-input" placeholder="uuid-macrodroid" autocomplete="off" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="homeAddressInput">ALAMAT RUMAH (MODE PULANG)</label>
+                <input type="text" id="homeAddressInput" class="hud-input" placeholder="mis. Jl. Sudirman No. 10" />
+              </div>
+            </div>
+          </div>
+        </details>
+
         <div class="diag-box hidden" id="diagResult" role="status"></div>
       </div>
 
@@ -289,6 +330,7 @@
     </div>
   </div>
 
+  <script src="./native-bridge.js"></script>
   <script src="./skills.js"></script>
   <script src="./app.js"></script>
 </body>

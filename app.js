@@ -1,5 +1,5 @@
-/* J.A.R.V.I.S. Mark II — Android Voice Core + Gemini 3 Function Calling & Vision Engine
- * Pure ES6, zero external dependencies, hardened for Chrome Android PWA.
+/* J.A.R.V.I.S. Mark III — Android Capacitor APK & PWA Voice Core + 9-Skill Engine
+ * Pure ES6, zero bundler dependencies, hardened for Capacitor Android APK & Chrome PWA.
  */
 (() => {
   'use strict';
@@ -27,17 +27,14 @@
   let config = loadConfig();
   let history = loadHistory();
   let appState = 'idle'; // idle | listening | thinking | speaking
-  let recognition = null;
   let availableVoices = [];
   let audioCtx = null;
   let batteryInfo = { level: null, charging: false };
   let deferredInstallPrompt = null;
-  let speechQueue = [];
-  let speechAborted = false;
-  let lastInterim = '';
   let pendingImage = null; // { mimeType, base64, dataUrl, sizeKb }
 
   const Skills = window.JarvisSkills;
+  const Native = window.JarvisNative;
 
   // DOM References
   const el = {
@@ -76,14 +73,18 @@
     vaultBackdrop: document.getElementById('vaultBackdrop'),
     closeVaultBtn: document.getElementById('closeVaultBtn'),
     tabSkills: document.getElementById('tabSkills'),
+    tabRoutines: document.getElementById('tabRoutines'),
     tabTasks: document.getElementById('tabTasks'),
     tabMemory: document.getElementById('tabMemory'),
     tasksList: document.getElementById('tasksList'),
     memoryList: document.getElementById('memoryList'),
+    notesList: document.getElementById('notesList'),
     manualTaskForm: document.getElementById('manualTaskForm'),
     manualTaskInput: document.getElementById('manualTaskInput'),
     manualMemoryForm: document.getElementById('manualMemoryForm'),
     manualMemoryInput: document.getElementById('manualMemoryInput'),
+    manualNoteForm: document.getElementById('manualNoteForm'),
+    manualNoteInput: document.getElementById('manualNoteInput'),
     settingsBackdrop: document.getElementById('settingsBackdrop'),
     closeSettingsBtn: document.getElementById('closeSettingsBtn'),
     apiKeyInput: document.getElementById('apiKeyInput'),
@@ -97,6 +98,11 @@
     rateVal: document.getElementById('rateVal'),
     pitchRange: document.getElementById('pitchRange'),
     pitchVal: document.getElementById('pitchVal'),
+    haUrlInput: document.getElementById('haUrlInput'),
+    haTokenInput: document.getElementById('haTokenInput'),
+    n8nUrlInput: document.getElementById('n8nUrlInput'),
+    macrodroidIdInput: document.getElementById('macrodroidIdInput'),
+    homeAddressInput: document.getElementById('homeAddressInput'),
     diagResult: document.getElementById('diagResult'),
     testVoiceBtn: document.getElementById('testVoiceBtn'),
     testApiBtn: document.getElementById('testApiBtn'),
@@ -129,7 +135,6 @@
 
   function saveHistory() {
     try {
-      // Strip heavy image dataUrls from persisted localStorage history
       const compact = history.slice(-MAX_HISTORY).map((h) => ({
         role: h.role,
         text: h.text,
@@ -161,6 +166,9 @@
   }
 
   function playChime(type) {
+    if (Native && (type === 'listen' || type === 'skill' || type === 'alarm' || type === 'alert')) {
+      Native.haptic(type === 'listen' ? 'light' : type);
+    }
     if (!config.sfxEnabled) return;
     try {
       ensureAudioContext();
@@ -265,8 +273,9 @@
   function setState(nextState, captionText) {
     appState = nextState;
     el.body.dataset.state = nextState;
+    const plat = Native ? Native.getPlatformLabel() : 'PWA';
     const labels = {
-      idle: { core: 'TAP TO SPEAK', tele: 'MK.II // SYS NOMINAL' },
+      idle: { core: 'TAP TO SPEAK', tele: `MK.III ${plat} // NOMINAL` },
       listening: { core: 'LISTENING', tele: `AUDIO IN // ${config.lang}` },
       thinking: { core: 'PROCESSING', tele: `UPLINK // ${getShortModel()}` },
       speaking: { core: 'TAP TO STOP', tele: 'VOICE SYNTH // ACTIVE' },
@@ -282,8 +291,10 @@
     const modeNames = { workshop: 'WORKSHOP', brief: 'BRIEF', 'red-alert': 'RED ALERT' };
     el.modeLabel.textContent = modeNames[config.mode] || 'WORKSHOP';
     el.langLabel.textContent = config.lang.startsWith('id') ? 'ID' : 'EN';
-    el.linkBadge.textContent = config.apiKey.trim() ? 'LIVE' : 'DEMO';
-    el.linkBadge.style.color = config.apiKey.trim() ? 'var(--hud-ok)' : 'var(--hud-warn)';
+    const isApk = Native && Native.isNative();
+    const isLive = Boolean(config.apiKey.trim());
+    el.linkBadge.textContent = isApk ? (isLive ? 'APK·LIVE' : 'APK·DEMO') : (isLive ? 'LIVE' : 'DEMO');
+    el.linkBadge.style.color = isLive ? 'var(--hud-ok)' : 'var(--hud-warn)';
     el.modelBadge.textContent = getShortModel();
 
     const enabledMap = Skills.getEnabled();
@@ -299,6 +310,74 @@
     el.sfxToggleBtn.setAttribute('aria-pressed', String(config.sfxEnabled));
 
     setState(appState);
+  }
+
+  /* -------------------- Action Card Execution (Native Intent + Safety Confirmation) -------------------- */
+  async function executeActionCard(act, btn) {
+    if (act.kind === 'copy') {
+      try {
+        await navigator.clipboard.writeText(act.copyText || '');
+        btn.textContent = 'TERSALIN KE CLIPBOARD';
+      } catch {
+        btn.textContent = 'GAGAL SALIN OTOMATIS';
+      }
+      return;
+    }
+
+    if (act.kind === 'speak') {
+      playChime('skill');
+      speakText(act.text || '', null, act.lang || config.lang);
+      return;
+    }
+
+    if (act.kind === 'alarm') {
+      playChime('skill');
+      try {
+        await Native.setAlarm({
+          hour: act.hour,
+          minutes: act.minutes,
+          message: act.message || 'Alarm J.A.R.V.I.S.',
+        });
+        btn.textContent = `ALARM ${String(act.hour).padStart(2, '0')}:${String(act.minutes).padStart(2, '0')} DIBUKA`;
+      } catch (err) {
+        appendLogEntry('system', err.message || 'Alarm sistem langsung memerlukan versi APK Android.');
+      }
+      return;
+    }
+
+    if (act.kind === 'app') {
+      playChime('skill');
+      const res = await Native.launchApp({ packageName: act.packageName, fallbackUrl: act.url });
+      if (!res?.ok) {
+        appendLogEntry('system', `Aplikasi (${act.packageName}) tidak ditemukan di perangkat ini.`);
+      }
+      return;
+    }
+
+    if (act.kind === 'webhook') {
+      const origLabel = btn.textContent;
+      btn.textContent = 'MENGIRIM...';
+      playChime('skill');
+      try {
+        const res = await Skills.executeWebhookRequest(act.url, act.method || 'POST', act.headers || {}, act.body ?? null);
+        btn.textContent = `TERKIRIM (HTTP ${res.status})`;
+      } catch (err) {
+        btn.textContent = 'GAGAL — COBA LAGI';
+        appendLogEntry('system', `Webhook gagal: ${err.message}`);
+      }
+      if (!btn.textContent.startsWith('TERKIRIM')) {
+        setTimeout(() => { btn.textContent = origLabel; }, 2500);
+      }
+      return;
+    }
+
+    // intent or link
+    playChime('skill');
+    await Native.openIntentUri({
+      intentUri: act.intentUri || '',
+      fallbackUrl: act.url || '',
+      packageName: act.packageName || '',
+    });
   }
 
   /* -------------------- Comms Log Rendering (XSS-Safe DOM) -------------------- */
@@ -370,29 +449,32 @@
       const actionsRow = document.createElement('div');
       actionsRow.className = 'action-cards-row';
       opts.actions.forEach((act) => {
-        if (act.kind === 'copy') {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'action-launch-btn';
-          btn.textContent = act.label;
-          btn.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(act.copyText || '');
-              btn.textContent = 'TERSALIN KE CLIPBOARD';
-            } catch {
-              btn.textContent = 'GAGAL SALIN OTOMATIS';
-            }
-          };
-          actionsRow.appendChild(btn);
-        } else if (act.url) {
-          const link = document.createElement('a');
-          link.className = 'action-launch-btn';
-          link.href = act.url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = act.label;
-          actionsRow.appendChild(link);
+        if (act.preview) {
+          const prevNote = document.createElement('div');
+          prevNote.className = 'action-preview-note';
+          prevNote.textContent = act.preview;
+          actionsRow.appendChild(prevNote);
         }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'action-launch-btn';
+        if (act.confirmRequired) btn.classList.add('confirm-gate');
+        if (act.kind === 'speak') btn.classList.add('speak-accent');
+        btn.textContent = act.label || 'JALANKAN';
+
+        let armed = false;
+        btn.onclick = () => {
+          if (act.confirmRequired && !armed) {
+            armed = true;
+            btn.classList.add('armed');
+            btn.textContent = `TAP LAGI UNTUK KONFIRMASI (${act.label.slice(0, 18)})`;
+            playChime('alert');
+            return;
+          }
+          executeActionCard(act, btn);
+        };
+        actionsRow.appendChild(btn);
       });
       entry.appendChild(actionsRow);
     }
@@ -419,9 +501,10 @@
   function renderHistory() {
     el.logStream.textContent = '';
     if (history.length === 0) {
+      const plat = Native && Native.isNative() ? 'Android Native APK' : 'Android Voice HUD';
       const greeting = config.lang.startsWith('id')
-        ? `J.A.R.V.I.S. Mark II aktif, ${config.address}. Seluruh 7 modul skill siap (Memori, Tugas & Timer, Cuaca GPS, Kurs & Kalkulator, Android Launch, Web Intel, dan Kamera Vision). Coba ucapkan "cuaca Jakarta", "pasang timer 2 menit", atau ketuk ikon kamera.`
-        : `J.A.R.V.I.S. Mark II online, ${config.address}. All 7 skill subsystems are armed (Memory, Tasks & Timers, Weather GPS, FX & Math, Android Actions, Web Intel, and Optical Vision).`;
+        ? `J.A.R.V.I.S. Mark III aktif (${plat}), ${config.address}. Seluruh 9 modul skill siap: Kalkulator Bersambung & Diskon/Split Bill/Cicilan, Alarm & Briefing Harian, Translator + Pelafalan, Rutinitas & Webhook/Smart Home, YouTube & Kontrol Android, Cuaca, Wikipedia, dan Optical Vision. Coba ucapkan "aktifkan mode kerja", "diskon 50% + 20% dari 500 ribu", atau "pasang alarm jam 06:30".`
+        : `J.A.R.V.I.S. Mark III online (${plat}), ${config.address}. All 9 skill modules are armed: Conversational Calculator, Daily Assistant, Translator, Automation Routines, YouTube & Android Control, Weather, Research Intel, Memory, and Optical Vision.`;
       appendLogEntry('model', greeting);
       return;
     }
@@ -470,10 +553,9 @@
     reader.readAsDataURL(file);
   }
 
-  /* -------------------- Android-Hardened Speech Synthesis -------------------- */
-  function loadVoices() {
-    if (!('speechSynthesis' in window)) return;
-    availableVoices = window.speechSynthesis.getVoices() || [];
+  /* -------------------- Unified Android Native & Web TTS -------------------- */
+  async function loadVoices() {
+    availableVoices = await Native.loadVoices();
     populateVoiceSelect();
   }
 
@@ -486,8 +568,8 @@
     el.voiceSelect.appendChild(autoOpt);
 
     const sorted = [...availableVoices].sort((a, b) => {
-      const rank = (v) => (v.lang.startsWith('id') ? 0 : v.lang === 'en-GB' ? 1 : v.lang.startsWith('en') ? 2 : 3);
-      return rank(a) - rank(b) || a.name.localeCompare(b.name);
+      const rank = (v) => (String(v.lang).startsWith('id') ? 0 : /^en[-_]GB/i.test(v.lang) ? 1 : String(v.lang).startsWith('en') ? 2 : 3);
+      return rank(a) - rank(b) || String(a.name).localeCompare(String(b.name));
     });
 
     sorted.forEach((v) => {
@@ -499,187 +581,69 @@
     });
   }
 
-  function pickVoice(targetLang) {
-    if (!availableVoices.length && 'speechSynthesis' in window) {
-      availableVoices = window.speechSynthesis.getVoices() || [];
-    }
-    if (config.voiceURI) {
-      const exact = availableVoices.find((v) => v.voiceURI === config.voiceURI);
-      if (exact) return exact;
-    }
-    if (targetLang.startsWith('id')) {
-      return (
-        availableVoices.find((v) => /id[-_]ID/i.test(v.lang) && /google|male|ardi/i.test(v.name)) ||
-        availableVoices.find((v) => /id[-_]ID/i.test(v.lang)) ||
-        null
-      );
-    }
-    return (
-      availableVoices.find((v) => /en[-_]GB/i.test(v.lang) && /male|daniel|george|google uk english male/i.test(v.name)) ||
-      availableVoices.find((v) => /en[-_]GB/i.test(v.lang)) ||
-      availableVoices.find((v) => /en[-_]US/i.test(v.lang)) ||
-      null
-    );
-  }
-
-  function cleanForSpeech(markdown) {
-    return markdown
-      .replace(/```[\s\S]*?```/g, config.lang.startsWith('id') ? ' blok kode terlampir di layar. ' : ' code block displayed on screen. ')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/[*_~#>]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  function splitIntoSpeechChunks(text) {
-    const cleaned = cleanForSpeech(text);
-    if (!cleaned) return [];
-    const sentences = cleaned.split(/(?<=[.!?])\s+/);
-    const chunks = [];
-    let buf = '';
-    for (const s of sentences) {
-      if ((buf + ' ' + s).trim().length > 190 && buf) {
-        chunks.push(buf.trim());
-        buf = s;
-      } else {
-        buf = (buf + ' ' + s).trim();
-      }
-    }
-    if (buf) chunks.push(buf);
-    return chunks;
-  }
-
   function stopSpeaking() {
-    speechAborted = true;
-    speechQueue = [];
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    Native.stopSpeaking();
     if (appState === 'speaking') {
       setState('idle', config.lang.startsWith('id') ? 'Siap menerima perintah, Sir.' : 'Standing by, Sir.');
     }
   }
 
-  function speakText(rawText, onComplete) {
-    if (!config.ttsEnabled || !('speechSynthesis' in window)) {
+  function speakText(rawText, onComplete, langOverride = null) {
+    if (!config.ttsEnabled) {
       setState('idle');
       if (onComplete) onComplete();
       return;
     }
 
-    stopSpeaking();
-    speechAborted = false;
-    speechQueue = splitIntoSpeechChunks(rawText);
-    if (!speechQueue.length) {
-      setState('idle');
-      if (onComplete) onComplete();
-      return;
-    }
-
-    const voice = pickVoice(config.lang);
-    setState('speaking', config.lang.startsWith('id') ? 'J.A.R.V.I.S. berbicara — ketuk inti untuk menyela.' : 'Speaking — tap core to interrupt.');
-
-    const speakNext = () => {
-      if (speechAborted || !speechQueue.length) {
-        if (!speechAborted) {
+    const targetLang = langOverride || config.lang;
+    Native.speak({
+      text: rawText,
+      lang: targetLang,
+      rate: Number(config.rate) || 1.02,
+      pitch: Number(config.pitch) || 0.92,
+      voiceURI: config.voiceURI,
+      onStart: () => {
+        setState('speaking', config.lang.startsWith('id') ? 'J.A.R.V.I.S. berbicara — ketuk inti untuk menyela.' : 'Speaking — tap core to interrupt.');
+      },
+      onEnd: (finishedCleanly) => {
+        if (appState === 'speaking') {
           setState('idle', config.lang.startsWith('id') ? 'Selesai. Menunggu arahan berikutnya.' : 'Complete. Awaiting next instruction.');
-          if (onComplete) onComplete();
         }
-        return;
-      }
-      const chunk = speechQueue.shift();
-      const utter = new SpeechSynthesisUtterance(chunk);
-      utter.lang = config.lang;
-      utter.rate = Number(config.rate) || 1.02;
-      utter.pitch = Number(config.pitch) || 0.92;
-      if (voice) utter.voice = voice;
-      utter.onend = () => speakNext();
-      utter.onerror = () => speakNext();
-      try { window.speechSynthesis.speak(utter); } catch { setState('idle'); }
-    };
-
-    speakNext();
+        if (finishedCleanly && onComplete) onComplete();
+      },
+    });
   }
 
-  /* -------------------- Speech Recognition -------------------- */
+  /* -------------------- Unified Android Native & Web STT -------------------- */
   function startListening() {
     ensureAudioContext();
     stopSpeaking();
 
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      const msg = config.lang.startsWith('id')
-        ? 'Browser ini belum mendukung Web Speech Recognition. Gunakan Chrome Android atau ketik perintah di bawah, Sir.'
-        : 'Web Speech Recognition is unavailable here. Use Chrome on Android or type below, Sir.';
-      setState('idle', msg);
-      appendLogEntry('system', msg);
-      return;
-    }
-
-    try {
-      if (recognition) { try { recognition.abort(); } catch {} }
-      recognition = new SpeechRec();
-      recognition.lang = config.lang;
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
-      lastInterim = '';
-
-      recognition.onstart = () => {
+    Native.startRecognition({
+      lang: config.lang,
+      onStart: () => {
         playChime('listen');
         setState('listening', config.lang.startsWith('id') ? 'Mendengarkan... silakan bicara, Sir.' : 'Listening... go ahead, Sir.');
-      };
-
-      recognition.onresult = (event) => {
-        let interim = '';
-        let finalText = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const t = event.results[i][0].transcript;
-          if (event.results[i].isFinal) finalText += t;
-          else interim += t;
+      },
+      onPartial: (partial) => {
+        el.liveCaption.textContent = `"${partial}"`;
+      },
+      onFinal: (finalText) => {
+        handleUserPrompt(finalText, true);
+      },
+      onError: (errMsg) => {
+        if (appState === 'listening' || appState === 'idle') {
+          setState('idle', errMsg);
         }
-        if (interim) {
-          lastInterim = interim.trim();
-          el.liveCaption.textContent = `"${lastInterim}"`;
-        }
-        if (finalText.trim()) {
-          lastInterim = '';
-          handleUserPrompt(finalText.trim(), true);
-        }
-      };
-
-      recognition.onerror = (event) => {
-        const errMap = {
-          'not-allowed': config.lang.startsWith('id')
-            ? 'Izin mikrofon ditolak. Pastikan dibuka via HTTPS dan izinkan mikrofon di Chrome.'
-            : 'Microphone permission denied. Ensure HTTPS and allow microphone access.',
-          'no-speech': config.lang.startsWith('id')
-            ? 'Tidak ada suara terdeteksi. Ketuk inti untuk mencoba lagi.'
-            : 'No speech detected. Tap the core to retry.',
-          network: 'Gangguan jaringan pada layanan pengenalan suara.',
-        };
-        if (appState === 'listening') setState('idle', errMap[event.error] || `Audio error: ${event.error}`);
-      };
-
-      recognition.onend = () => {
-        if (appState === 'listening') {
-          if (lastInterim) {
-            const captured = lastInterim;
-            lastInterim = '';
-            handleUserPrompt(captured, true);
-          } else {
-            setState('idle');
-          }
-        }
-      };
-
-      recognition.start();
-    } catch (err) {
-      setState('idle', `Gagal memulai mikrofon: ${err.message}`);
-    }
+      },
+      onEnd: () => {
+        if (appState === 'listening') setState('idle');
+      },
+    });
   }
 
   function stopListening() {
-    if (recognition) { try { recognition.stop(); } catch {} }
+    Native.stopRecognition();
   }
 
   /* -------------------- System Prompt & Local Directives -------------------- */
@@ -690,12 +654,15 @@
     const batStr = batteryInfo.level !== null
       ? `${batteryInfo.level}% (${batteryInfo.charging ? 'charging' : 'discharging'})`
       : 'tidak tersedia';
+    const runtimeLabel = Native && Native.isNative()
+      ? 'Android Native Capacitor APK (STT/TTS/Alarm/Intent/App Launcher/Notifikasi native aktif)'
+      : 'Android Web HUD PWA (browser fallback)';
 
     const modeDirective = config.mode === 'red-alert'
       ? 'MODE: RED ALERT. Nol humor. Triase cepat: Dampak -> Akar Masalah -> Mitigasi Tercepat.'
       : config.mode === 'brief'
         ? 'MODE: MISSION BRIEF. Sajikan ringkasan eksekutif terstruktur (Status -> Prioritas -> Risiko -> Rekomendasi).'
-        : 'MODE: WORKSHOP. Tenang, proaktif, cerdas, dengan dry wit British halus bila relevan.';
+        : 'MODE: WORKSHOP. Tenang, proaktif, cerdas, dengan dry wit British halus ala J.A.R.V.I.S. Iron Man.';
 
     const langDirective = config.lang.startsWith('id')
       ? 'WAJIB menjawab dalam Bahasa Indonesia yang elegan, tenang, modern, dan natural.'
@@ -704,14 +671,19 @@
     const vaultSummary = Skills.getVaultContextSummary();
 
     return [
-      `Kamu adalah J.A.R.V.I.S. Mark II (Just A Rather Very Intelligent System) — asisten AI otonom berdaya guna tinggi milik pengguna di HP Android.`,
+      `Kamu adalah J.A.R.V.I.S. Mark III (Just A Rather Very Intelligent System) — asisten suara otonom 9-skill milik pengguna di Android.`,
       `Sapa pengguna sebagai "${config.address}" secara wajar (maksimal 1-2 kali per jawaban).`,
       langDirective,
       modeDirective,
-      `OPTIMASI SUARA: Jawaban akan dibacakan lewat speaker Android. Berikan jawaban padat 2-4 kalimat tanpa emoji atau markdown berlebihan kecuali diminta detail/kode.`,
-      `ATURAN SKILL: Gunakan tool/function yang tersedia secara proaktif bila permintaan menyangkut cuaca, kurs, hitungan, timer, tugas, memori permanen, Wikipedia, atau peluncur aplikasi Android (Maps/WhatsApp/YouTube). Jangan mengarang data live — panggil tool-nya.`,
-      `BATASAN ANDROID PWA: Karena berjalan aman di dalam browser/PWA, kamu TIDAK bisa membaca notifikasi sistem Android, SMS, atau inbox aplikasi lain (WhatsApp/IG/Email). Bila pengguna meminta cek notifikasi, jelaskan batasan keamanan Android tersebut secara singkat dan tawarkan memeriksa daftar tugas atau timer di Vault sebagai gantinya.`,
-      `TELEMETRI PERANGKAT: Waktu: ${nowStr}. Baterai: ${batStr}. Jaringan: ${navigator.onLine ? 'Online' : 'Offline'}.`,
+      `OPTIMASI SUARA (TTS): Jawaban akan dibacakan lewat speaker Android. Berikan jawaban padat 2-4 kalimat, langsung ke inti (BLUF), bebas markdown berat/emoji/URL mentah.`,
+      `ATURAN 9 SKILL:\n`
+        + `1. Kalkulator bersambung: selalu pakai tool calculate_math (mendukung token "ANS" untuk hasil sebelumnya), calculate_discount (diskon bertingkat), calculate_split_bill, calculate_installment, convert_units, convert_currency, convert_timezone, calculate_date_duration.\n`
+        + `2. Asisten harian: gunakan set_alarm, set_timer, set_reminder, add_task, complete_task, save_note, get_daily_briefing.\n`
+        + `3. Translator & Dikte: saat menerjemahkan, sertakan cara baca/pelafalan fonetik singkat lalu panggil speak_in_language agar pengguna bisa memutar aksen bahasa target; untuk dikte email/pesan, rapikan bahasa lalu panggil compose_email / compose_whatsapp.\n`
+        + `4. YouTube & Kontrol Android: gunakan open_youtube, open_android_app, open_maps, compose_whatsapp, compose_sms, dial_phone.\n`
+        + `5. Otomasi & Smart Home: gunakan run_routine (mode_pagi/mode_kerja/mode_pulang/mode_tidur), trigger_webhook (n8n/MacroDroid), control_smart_home (Home Assistant).\n`
+        + `6. Keamanan: untuk kirim WA/SMS/Email, telepon, atau perangkat keamanan Smart Home (lock/cover/alarm), selalu minta konfirmasi pengguna dan sebutkan detail penerima/aksi secara jelas.`,
+      `RUNTIME: ${runtimeLabel}. Waktu: ${nowStr}. Baterai: ${batStr}. Jaringan: ${navigator.onLine ? 'Online' : 'Offline'}.`,
       vaultSummary,
     ].filter(Boolean).join('\n\n');
   }
@@ -754,7 +726,7 @@
             : `Returning to Workshop Mode, ${config.address}. All systems nominal.`,
         };
       }
-    } else if (/\b(mode brief|mission brief|laporan status)\b/.test(low)) {
+    } else if (/\b(mode brief|mission brief)\b/.test(low)) {
       config.mode = 'brief';
       saveConfig();
       syncChrome();
@@ -799,7 +771,7 @@
   async function runJarvisBrain(userText, imageAttachment) {
     const apiKey = config.apiKey.trim();
 
-    // Demo Mode: still runs real local & free CORS skills!
+    // Demo Mode: runs all local deterministic & free CORS skills without needing an API key!
     if (!apiKey) {
       if (imageAttachment) {
         return {
@@ -818,17 +790,17 @@
         return { ...skillHit, citations: [] };
       }
 
-      await new Promise((r) => setTimeout(r, 320));
+      await new Promise((r) => setTimeout(r, 280));
       const isId = config.lang.startsWith('id');
       const timeNow = new Date().toLocaleTimeString(isId ? 'id-ID' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
       const bat = batteryInfo.level !== null ? `${batteryInfo.level}%` : 'N/A';
       const openTasks = Skills.getTasks().filter((t) => !t.done).length;
       const memCount = Skills.getMemories().length;
 
-      if (/(baterai|battery|daya|brief|status|diagnostik|jam berapa)/i.test(userText)) {
+      if (/(baterai|battery|daya|status|diagnostik|jam berapa)/i.test(userText)) {
         return {
           reply: isId
-            ? `Status nominal, ${config.address}. Pukul ${timeNow}, baterai ${bat}, ${openTasks} tugas aktif, dan ${memCount} memori tersimpan. Anda juga bisa mencoba "cuaca Jakarta", "100 USD ke IDR", atau "pasang timer 2 menit" bahkan di Mode Demo.`
+            ? `Status nominal, ${config.address}. Pukul ${timeNow}, baterai ${bat}, ${openTasks} tugas aktif, dan ${memCount} memori tersimpan. Anda juga bisa menguji "aktifkan mode kerja", "diskon 50% + 20% dari 500 ribu", "split bill 400 ribu 4 orang", atau "pasang alarm jam 06:30".`
             : `All systems nominal, ${config.address}. Time ${timeNow}, power ${bat}, ${openTasks} open tasks, ${memCount} stored memories.`,
           toolTrace: ['device_telemetry'],
           actions: [],
@@ -838,8 +810,8 @@
 
       return {
         reply: isId
-          ? `Perintah diterima, ${config.address}. Di Mode Demo ini Anda bisa langsung menguji skill Cuaca ("cuaca Jakarta"), Kurs ("50 USD ke IDR"), Kalkulator ("hitung 250000 * 1.11"), Timer ("pasang timer 2 menit"), Tugas, Memori, atau Maps. Untuk percakapan bebas & Kamera Vision, tempel Gemini API Key gratis di Pengaturan.`
-          : `Acknowledged, ${config.address}. In Demo Mode you can already test Weather, FX rates, Calculator, Timers, Tasks, Memory, and Maps. Add your free Gemini API key in Settings for full reasoning and Camera Vision.`,
+          ? `Perintah diterima, ${config.address}. Di Mode Demo Anda bisa langsung menguji: "aktifkan mode kerja", "briefing hari ini", "pasang alarm jam 06:30", "diskon 50% + 20% dari 500 ribu", "split bill 400 ribu 4 orang", "cicilan 12 juta 12 bulan bunga 12%", "100 km ke mile", "jam 20:00 WIB ke JST", "cuaca Jakarta", "buka spotify", atau "youtube lo-fi". Untuk percakapan bebas, translator & Kamera Vision, tempel Gemini API Key gratis di Pengaturan.`
+          : `Acknowledged, ${config.address}. In Demo Mode you can test routines, alarms, timers, discounts, split bills, installments, units, timezones, weather, FX, YouTube, and app launching. Add your free Gemini API key in Settings for full reasoning, translation, and Camera Vision.`,
         toolTrace: [],
         actions: [],
         citations: [],
@@ -896,19 +868,16 @@
       try {
         data = await rawGeminiFetch(apiKey, currentModel, payload);
       } catch (err) {
-        // Fallback 1: Google Search Grounding is Paid-Only on Gemini 3 (throws 429 limit:0 or 400) -> strip it and retry!
         if ((err.status === 400 || err.status === 429) && tools.some((t) => t.googleSearch)) {
           tools = tools.filter((t) => !t.googleSearch);
           step--;
           continue;
         }
-        // Fallback 2: If custom/model rejects thinkingConfig -> retry without it
         if (err.status === 400 && allowThinkingConfig) {
           allowThinkingConfig = false;
           step--;
           continue;
         }
-        // Fallback 3: Automatic Free-Tier model failover on HTTP 429 or 404 (only on step 0 before tool state binds)
         if ((err.status === 429 || err.status === 404) && step === 0 && modelIdx < fallbackChain.length - 1) {
           modelIdx++;
           currentModel = fallbackChain[modelIdx];
@@ -935,7 +904,7 @@
 
       const functionCalls = parts.filter((p) => p.functionCall);
       if (functionCalls.length > 0 && step < MAX_TOOL_STEPS - 1) {
-        // CRITICAL for Gemini 3: preserve exact modelContent untouched (retains mandatory thoughtSignature!)
+        // Preserve exact modelContent untouched for Gemini 3 thoughtSignature continuity
         contents.push(modelContent);
 
         setState('thinking', config.lang.startsWith('id')
@@ -1031,13 +1000,12 @@
         }
       });
     } catch (err) {
-      // Remove unanswered user turn from history so failed attempts never corrupt subsequent requests
       if (history.length && history[history.length - 1].role === 'user') {
         history.pop();
         saveHistory();
       }
 
-      // Smart Local Skill Fallback: even if Gemini hits 429/offline, local skills (weather, FX, timer, math, tasks, maps) still work!
+      // Smart Local Skill Fallback on 429 or Offline
       if (!imgSnap) {
         const localFallback = await Skills.tryDemoSkill(text, config);
         if (localFallback) {
@@ -1103,6 +1071,42 @@
     });
   }
 
+  function renderRoutinesTab() {
+    el.tabRoutines.textContent = '';
+    Skills.routines.forEach((rt) => {
+      const card = document.createElement('div');
+      card.className = 'skill-card';
+
+      const info = document.createElement('div');
+      info.className = 'skill-card-info';
+      const name = document.createElement('div');
+      name.className = 'skill-card-name';
+      name.textContent = rt.name;
+      const desc = document.createElement('div');
+      desc.className = 'skill-card-desc';
+      desc.textContent = rt.desc;
+      info.append(name, desc);
+
+      const runBtn = document.createElement('button');
+      runBtn.type = 'button';
+      runBtn.className = 'skill-switch on';
+      runBtn.textContent = 'RUN';
+      runBtn.onclick = () => {
+        el.vaultBackdrop.classList.add('hidden');
+        const phraseMap = {
+          mode_pagi: 'Aktifkan mode pagi',
+          mode_kerja: 'Aktifkan mode kerja',
+          mode_pulang: 'Aktifkan mode pulang',
+          mode_tidur: 'Aktifkan mode tidur',
+        };
+        handleUserPrompt(phraseMap[rt.id] || rt.name, false);
+      };
+
+      card.append(info, runBtn);
+      el.tabRoutines.appendChild(card);
+    });
+  }
+
   function renderTasksTab() {
     el.tasksList.textContent = '';
     const list = Skills.getTasks();
@@ -1146,9 +1150,39 @@
       empty.className = 'vault-empty';
       empty.textContent = 'Memori masih kosong. Ucapkan "ingat bahwa ..." untuk menyimpan preferensi permanen.';
       el.memoryList.appendChild(empty);
+    } else {
+      list.slice().reverse().forEach((m) => {
+        const row = document.createElement('div');
+        row.className = 'vault-item';
+
+        const txt = document.createElement('div');
+        txt.className = 'vault-text';
+        const cat = document.createElement('span');
+        cat.className = 'vault-cat';
+        cat.textContent = `[${m.category}]`;
+        txt.append(cat, document.createTextNode(m.fact));
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'mini-action';
+        del.textContent = 'DEL';
+        del.onclick = () => { Skills.deleteMemory(m.id); renderMemoryTab(); };
+
+        row.append(txt, del);
+        el.memoryList.appendChild(row);
+      });
+    }
+
+    el.notesList.textContent = '';
+    const notes = Skills.getNotes();
+    if (!notes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'vault-empty';
+      empty.textContent = 'Belum ada catatan suara. Ucapkan "catat ide ..." untuk menyimpan.';
+      el.notesList.appendChild(empty);
       return;
     }
-    list.slice().reverse().forEach((m) => {
+    notes.forEach((n) => {
       const row = document.createElement('div');
       row.className = 'vault-item';
 
@@ -1156,22 +1190,23 @@
       txt.className = 'vault-text';
       const cat = document.createElement('span');
       cat.className = 'vault-cat';
-      cat.textContent = `[${m.category}]`;
-      txt.append(cat, document.createTextNode(m.fact));
+      cat.textContent = `#${n.tag}`;
+      txt.append(cat, document.createTextNode(n.content));
 
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'mini-action';
       del.textContent = 'DEL';
-      del.onclick = () => { Skills.deleteMemory(m.id); renderMemoryTab(); };
+      del.onclick = () => { Skills.deleteNote(n.id); renderMemoryTab(); };
 
       row.append(txt, del);
-      el.memoryList.appendChild(row);
+      el.notesList.appendChild(row);
     });
   }
 
   function openVault(defaultTab = 'skills') {
     renderSkillsTab();
+    renderRoutinesTab();
     renderTasksTab();
     renderMemoryTab();
     switchVaultTab(defaultTab);
@@ -1185,6 +1220,7 @@
       btn.setAttribute('aria-selected', String(active));
     });
     el.tabSkills.classList.toggle('hidden', tab !== 'skills');
+    el.tabRoutines.classList.toggle('hidden', tab !== 'routines');
     el.tabTasks.classList.toggle('hidden', tab !== 'tasks');
     el.tabMemory.classList.toggle('hidden', tab !== 'memory');
   }
@@ -1200,7 +1236,15 @@
     el.rateVal.textContent = Number(config.rate).toFixed(2);
     el.pitchRange.value = config.pitch;
     el.pitchVal.textContent = Number(config.pitch).toFixed(2);
-    populateVoiceSelect();
+
+    const integ = Skills.getIntegrations();
+    el.haUrlInput.value = integ.haUrl || '';
+    el.haTokenInput.value = integ.haToken || '';
+    el.n8nUrlInput.value = integ.n8nWebhookUrl || '';
+    el.macrodroidIdInput.value = integ.macrodroidDeviceId || '';
+    el.homeAddressInput.value = integ.homeAddress || '';
+
+    loadVoices();
     el.diagResult.classList.add('hidden');
     el.settingsBackdrop.classList.remove('hidden');
   }
@@ -1217,7 +1261,7 @@
       : el.modelSelect.value;
 
     if (!key) {
-      showDiag('[DEMO] Kosong = Mode Demo (Cuaca, Kurs, Timer, Tugas, Memori, Maps tetap aktif).', 'ok');
+      showDiag('[DEMO] Kosong = Mode Demo (Rutinitas, Alarm, Timer, Kalkulator/Diskon/Split Bill/Cicilan, Cuaca, Kurs, Maps, YouTube tetap aktif).', 'ok');
       return;
     }
 
@@ -1283,6 +1327,15 @@
     renderMemoryTab();
   });
 
+  el.manualNoteForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = el.manualNoteInput.value.trim();
+    if (!v) return;
+    Skills.addNoteManual(v, 'umum');
+    el.manualNoteInput.value = '';
+    renderMemoryTab();
+  });
+
   el.modeBtn.addEventListener('click', () => {
     const order = ['workshop', 'brief', 'red-alert'];
     config.mode = order[(order.indexOf(config.mode) + 1) % order.length];
@@ -1305,8 +1358,8 @@
   el.briefQuickBtn.addEventListener('click', () => {
     ensureAudioContext();
     const prompt = config.lang.startsWith('id')
-      ? 'Berikan mission brief singkat sekarang: status perangkat, daftar tugas aktif saya, dan kesiapan sistem.'
-      : 'Give me a concise mission brief right now: device status, my open tasks, and system readiness.';
+      ? 'Briefing hari ini'
+      : 'Give me my daily briefing right now: open tasks, reminders, timers, and system status.';
     handleUserPrompt(prompt, false);
   });
 
@@ -1335,8 +1388,8 @@
     config.pitch = Number(el.pitchRange.value);
     const addr = el.addressInput.value.trim() || 'Sir';
     speakText(config.lang.startsWith('id')
-      ? `J.A.R.V.I.S. Mark II aktif, ${addr}. Seluruh modul skill dan audio berjalan nominal.`
-      : `J.A.R.V.I.S. Mark II online, ${addr}. All skill modules and audio nominal.`);
+      ? `J.A.R.V.I.S. Mark tiga aktif, ${addr}. Seluruh sembilan modul skill dan sistem suara Android berjalan nominal.`
+      : `J.A.R.V.I.S. Mark Three online, ${addr}. All nine skill subsystems and audio synthesis nominal.`);
   });
   el.testApiBtn.addEventListener('click', runApiDiagnostic);
   el.saveSettingsBtn.addEventListener('click', () => {
@@ -1348,13 +1401,22 @@
     config.rate = Number(el.rateRange.value);
     config.pitch = Number(el.pitchRange.value);
     saveConfig();
+
+    Skills.saveIntegrations({
+      haUrl: el.haUrlInput.value.trim(),
+      haToken: el.haTokenInput.value.trim(),
+      n8nWebhookUrl: el.n8nUrlInput.value.trim(),
+      macrodroidDeviceId: el.macrodroidIdInput.value.trim(),
+      homeAddress: el.homeAddressInput.value.trim(),
+    });
+
     syncChrome();
     el.settingsBackdrop.classList.add('hidden');
     playChime('reply');
     appendLogEntry('system', config.apiKey ? `Konfigurasi tersimpan. Uplink aktif ke ${getActiveModel()}.` : 'Konfigurasi tersimpan (Mode Demo).');
   });
 
-  /* -------------------- Timer Completion Alarm Hook -------------------- */
+  /* -------------------- Timer & Reminder Alarm Hooks -------------------- */
   Skills.onTimerEvents(
     (timers) => renderTimersStrip(timers),
     (doneTimer) => {
@@ -1367,26 +1429,38 @@
     }
   );
 
-  /* -------------------- PWA Install & Service Worker -------------------- */
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    el.installPwaBtn.classList.remove('hidden');
+  Skills.onReminderEvents((rem) => {
+    playChime('alarm');
+    const msg = config.lang.startsWith('id')
+      ? `Pengingat untuk Anda, ${config.address}: ${rem.title}.`
+      : `Reminder, ${config.address}: ${rem.title}.`;
+    appendLogEntry('system', msg);
+    speakText(msg);
   });
-  el.installPwaBtn.addEventListener('click', async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    el.installPwaBtn.classList.add('hidden');
-  });
-  if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+  /* -------------------- PWA Install & Service Worker (Browser Only) -------------------- */
+  if (!Native || !Native.isNative()) {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      el.installPwaBtn.classList.remove('hidden');
+    });
+    el.installPwaBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      el.installPwaBtn.classList.add('hidden');
+    });
+    if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
   }
 
   /* -------------------- Boot Sequence -------------------- */
+  loadVoices();
+  setTimeout(loadVoices, 900); // Allow Android native TTS engine warm-up
   if ('speechSynthesis' in window) {
-    loadVoices();
     window.speechSynthesis.onvoiceschanged = loadVoices;
   }
   updateClock();

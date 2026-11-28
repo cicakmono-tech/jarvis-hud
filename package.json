@@ -1,0 +1,24 @@
+{
+  "name": "jarvis-hud",
+  "version": "3.0.0",
+  "description": "J.A.R.V.I.S. Mark III — Stark Voice HUD PWA & Native Android Capacitor APK",
+  "private": true,
+  "scripts": {
+    "build:web": "node scripts/sync-web.mjs",
+    "sync:android": "npm run build:web && npx cap sync android",
+    "apk:debug": "npm run sync:android && cd android && chmod +x gradlew && ./gradlew assembleDebug",
+    "verify:js": "node --check native-bridge.js && node --check skills.js && node --check app.js && node --check sw.js"
+  },
+  "dependencies": {
+    "@capacitor-community/speech-recognition": "^7.0.1",
+    "@capacitor-community/text-to-speech": "^8.0.2",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/local-notifications": "^8.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  }
+}

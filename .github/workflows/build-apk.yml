@@ -1,0 +1,46 @@
+name: Build J.A.R.V.I.S. HUD Android APK
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify JavaScript syntax & sync Capacitor Android
+        run: |
+          npm run verify:js
+          npm run sync:android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload J.A.R.V.I.S. HUD APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-hud-mark3-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
